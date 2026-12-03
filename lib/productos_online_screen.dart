@@ -197,6 +197,25 @@ class _ProductosOnlineScreenState extends State<ProductosOnlineScreen> {
   }
 
   // ============================================================
+  // OBTENER STOCK REAL DEL PRODUCTO
+  // ============================================================
+
+  int _obtenerStockDisponible(Map<String, dynamic> item) {
+    final stockGuardado = item['stockDisponible'];
+
+    if (stockGuardado is num) {
+      return stockGuardado.toInt();
+    }
+
+    final productoOriginal = _productosDisponibles.firstWhere(
+      (producto) => producto['id'] == item['id'],
+      orElse: () => <String, dynamic>{},
+    );
+
+    return (productoOriginal['cantidad'] as num?)?.toInt() ?? 0;
+  }
+
+  // ============================================================
   // AGREGAR PRODUCTO AL CARRITO
   // ============================================================
 
@@ -236,6 +255,7 @@ class _ProductosOnlineScreenState extends State<ProductosOnlineScreen> {
             Map<String, dynamic>.from(producto);
 
         nuevoItem['cantidad'] = 1;
+        nuevoItem['stockDisponible'] = stockDisponible;
         _cart.add(nuevoItem);
       }
 
@@ -255,18 +275,11 @@ class _ProductosOnlineScreenState extends State<ProductosOnlineScreen> {
     if (index < 0 || index >= _cart.length) return;
 
     final item = _cart[index];
-
-    final int stock =
-        (item['cantidad'] as num?)?.toInt() ?? 0;
-
-    final int actual =
-        (item['cantidad'] as num?)?.toInt() ?? 0;
-
+    final int stock = _obtenerStockDisponible(item);
+    final int actual = (item['cantidad'] as num?)?.toInt() ?? 1;
     final int nuevaCantidad = actual + cambio;
 
-    if (nuevaCantidad < 1) {
-      return;
-    }
+    if (nuevaCantidad < 1) return;
 
     if (nuevaCantidad > stock) {
       _mostrarMensaje(
@@ -774,9 +787,7 @@ class _ProductosOnlineScreenState extends State<ProductosOnlineScreen> {
                               double price = _obtenerPrecio(item);
 
                               final int stock =
-                                  (item['cantidad'] as num?)
-                                          ?.toInt() ??
-                                      0;
+                                  _obtenerStockDisponible(item);
 
                               return Card(
                                 margin:
