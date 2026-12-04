@@ -2,202 +2,169 @@
 
 const express = require('express');
 const cors = require('cors');
+const nodemailer = require('nodemailer');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// --------------------------------------------------
-// CONFIGURACIÓN GENERAL
-// --------------------------------------------------
-
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 
-// --------------------------------------------------
-// CONFIGURACIÓN DE CORREO (RESEND API)
-// --------------------------------------------------
-
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
-const MAIL_FROM = process.env.MAIL_FROM || 'Mi Tiendita <onboarding@resend.dev>';
+const MAIL_FROM_ENV = (process.env.MAIL_FROM || '').trim();
+const RESEND_SANDBOX_FROM = 'Mi Tiendita <onboarding@resend.dev>';
+const RESEND_OWNER_EMAIL = 'ledesmajahir948@gmail.com';
 
-async function enviarConResend({ to, subject, html, text }) {
+const transporter = process.env.MAIL_USER && process.env.MAIL_PASS
+  ? nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 587,
+      secure: false,
+      auth: {
+        user: process.env.MAIL_USER,
+        pass: process.env.MAIL_PASS,
+      },
+      tls: {
+        servername: 'smtp.gmail.com',
+        minVersion: 'TLSv1.2',
+      },
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 20000,
+    })
+  : null;
+
+async function enviarPorResend({ to, subject, html, text }) {
   if (!RESEND_API_KEY) {
-    throw new Error('Falta configurar RESEND_API_KEY en el servidor');
+    throw new Error('Falta RESEND_API_KEY');
   }
 
+  const fromAddress =
+    MAIL_FROM_ENV && !MAIL_FROM_ENV.toLowerCase().endsWith('@gmail.com')
+      ? MAIL_FROM_ENV
+      : RESEND_SANDBOX_FROM;
+
   const payload = {
-    from: MAIL_FROM,
-    to: Array.isArray(to) ? to : [to],
+    from: fromAddress,
+    to: [to],
     subject,
   };
 
   if (typeof html === 'string' && html.trim()) {
     payload.html = html;
   }
-
   if (typeof text === 'string' && text.trim()) {
     payload.text = text;
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const respuesta = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
 
-  try {
-    const respuesta = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-
-    const datos = await respuesta.json().catch(() => ({}));
-
-    if (!respuesta.ok) {
-      const error = new Error(datos.message || `Error de Resend (HTTP ${respuesta.status})`);
-      error.statusCode = respuesta.status;
-      error.details = datos;
-      throw error;
-    }
-
-    return datos;
-  } finally {
-    clearTimeout(timeoutId);
+  const datos = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) {
+    throw new Error(datos.message || `Resend HTTP ${respuesta.status}`);
   }
+
+  return { provider: 'resend', messageId: datos.id };
 }
 
-// --------------------------------------------------
-// RUTA PRINCIPAL
-// --------------------------------------------------
+async function enviarPorGmailSmtp({ to, subject, html, text }) {
+  if (!transporter) {
+    throw new Error('Falta MAIL_USER o MAIL_PASS');
+  }
+
+  const fromAddress = MAIL_FROM_ENV || process.env.MAIL_USER;
+  const info = await transporter.sendMail({
+    from: `"Mi Tiendita" <${fromAddress}>`,
+    to,
+    subject,
+    text: text || '',
+    html: html || '',
+  });
+
+  return { provider: 'gmail-smtp', messageId: info.messageId };
+}
 
 app.get('/', (req, res) => {
   res.send('Mi Tiendita - Backend activo');
 });
 
-// --------------------------------------------------
-// COMPROBAR ESTADO DEL SERVIDOR
-// --------------------------------------------------
-
 app.get('/api/salud', (req, res) => {
   res.json({
     success: true,
     mensaje: 'Servidor activo',
-    gestopago: process.env.GESTOPAGO_TOKEN
-      ? 'Token configurado'
-      : 'Token no configurado',
-    correo: RESEND_API_KEY
-      ? 'Resend configurado'
-      : 'Correo no configurado'
+    gestopago: process.env.GESTOPAGO_TOKEN ? 'Token configurado' : 'Token no configurado',
+    correo: RESEND_API_KEY || transporter ? 'Configurado' : 'No configurado',
   });
 });
 
-// --------------------------------------------------
-// VERIFICAR CONFIGURACIÓN DE CORREO
-// --------------------------------------------------
-
-app.get('/api/correo/verificar', async (req, res) => {
-  try {
-    if (!RESEND_API_KEY) {
-      return res.status(500).json({
-        success: false,
-        error: 'Falta configurar RESEND_API_KEY en el servidor'
-      });
-    }
-
-    const respuesta = await fetch('https://api.resend.com/domains', {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-      },
-    });
-
-    if (!respuesta.ok) {
-      const datos = await respuesta.json().catch(() => ({}));
-      return res.status(502).json({
-        success: false,
-        error: datos.message || `Error al verificar Resend (HTTP ${respuesta.status})`
-      });
-    }
-
-    console.log('Conexión con Resend verificada');
-
-    res.json({
-      success: true,
-      mensaje: 'Conexión con Resend establecida correctamente'
-    });
-  } catch (error) {
-    console.error('ERROR AL VERIFICAR RESEND:', error);
-
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-// --------------------------------------------------
-// ENVIAR CORREO
-// --------------------------------------------------
-
 app.post('/api/enviar-correo', async (req, res) => {
   try {
-    const {
-      recipientEmail,
-      subject,
-      html,
-      text
-    } = req.body;
+    const recipientEmail = (req.body.recipientEmail || '').trim();
+    const subject = (req.body.subject || '').trim();
+    const html = req.body.html || '';
+    const text = req.body.text || '';
 
-    if (!recipientEmail || typeof recipientEmail !== 'string') {
+    if (!recipientEmail) {
       return res.status(400).json({
         success: false,
-        error: 'Falta el correo del destinatario'
+        error: 'Falta el correo del destinatario',
       });
     }
 
-    if (!subject || typeof subject !== 'string') {
+    if (!subject) {
       return res.status(400).json({
         success: false,
-        error: 'Falta el asunto del correo'
+        error: 'Falta el asunto del correo',
       });
     }
 
-    const resultado = await enviarConResend({
-      to: recipientEmail.trim(),
-      subject: subject.trim(),
-      html: html || '',
-      text: text || ''
-    });
+    const esCorreoPrincipal = recipientEmail.toLowerCase() === RESEND_OWNER_EMAIL;
 
-    console.log('Correo enviado correctamente:', resultado.id);
+    if (esCorreoPrincipal && RESEND_API_KEY) {
+      const resultado = await enviarPorResend({ to: recipientEmail, subject, html, text });
+      return res.json({
+        success: true,
+        mensaje: 'Correo enviado correctamente',
+        proveedor: resultado.provider,
+        messageId: resultado.messageId,
+      });
+    }
 
-    res.json({
-      success: true,
-      mensaje: 'Correo enviado correctamente',
-      messageId: resultado.id
-    });
+    try {
+      const resultado = await enviarPorGmailSmtp({ to: recipientEmail, subject, html, text });
+      return res.json({
+        success: true,
+        mensaje: 'Correo enviado correctamente',
+        proveedor: resultado.provider,
+        messageId: resultado.messageId,
+      });
+    } catch (smtpError) {
+      if (RESEND_API_KEY) {
+        const resultado = await enviarPorResend({ to: recipientEmail, subject, html, text });
+        return res.json({
+          success: true,
+          mensaje: 'Correo enviado correctamente',
+          proveedor: resultado.provider,
+          messageId: resultado.messageId,
+        });
+      }
+      throw smtpError;
+    }
   } catch (error) {
-    console.error('ERROR COMPLETO AL ENVIAR CORREO:', error);
-
-    if (error.name === 'AbortError') {
-      return res.status(504).json({
-        success: false,
-        error: 'Tiempo de espera agotado al conectar con Resend'
-      });
-    }
-
-    res.status(500).json({
+    console.error('ERROR AL ENVIAR CORREO:', error);
+    return res.status(500).json({
       success: false,
-      error: error.message
+      error: error.message,
     });
   }
 });
-
-// --------------------------------------------------
-// OBTENER PRODUCTOS DE GESTOPAGO
-// --------------------------------------------------
 
 app.get('/api/gestopago/productos', async (req, res) => {
   try {
@@ -207,55 +174,37 @@ app.get('/api/gestopago/productos', async (req, res) => {
     if (!token || !baseUrl) {
       return res.status(500).json({
         success: false,
-        error: 'Falta configurar GESTOPAGO_TOKEN o GESTOPAGO_BASE_URL'
+        error: 'Falta configurar GESTOPAGO_TOKEN o GESTOPAGO_BASE_URL',
       });
     }
 
     const url = `${baseUrl.replace(/\/$/, '')}/sistema/service/getProductList.do`;
-
     const respuesta = await fetch(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token}`,
-        Accept: 'application/json, application/xml, text/xml'
-      }
+        Accept: 'application/json, application/xml, text/xml',
+      },
     });
 
     const contenido = await respuesta.text();
-
-    console.log('Respuesta de GestoPago:', respuesta.status);
-
-    res.status(respuesta.status).send(contenido);
+    return res.status(respuesta.status).send(contenido);
   } catch (error) {
     console.error('ERROR DE GESTOPAGO:', error);
-
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      error: error.message
+      error: error.message,
     });
   }
 });
 
-// --------------------------------------------------
-// MANEJO DE RUTAS NO ENCONTRADAS
-// --------------------------------------------------
-
 app.use((req, res) => {
   res.status(404).json({
     success: false,
-    error: 'Ruta no encontrada'
+    error: 'Ruta no encontrada',
   });
 });
 
-// --------------------------------------------------
-// INICIAR SERVIDOR
-// --------------------------------------------------
-
 app.listen(PORT, '0.0.0.0', () => {
-  console.log('--------------------------------------');
-  console.log('Mi Tiendita backend activo');
-  console.log(`Servidor: http://127.0.0.1:${PORT}`);
-  console.log(`Salud: http://127.0.0.1:${PORT}/api/salud`);
-  console.log(`Correo: http://127.0.0.1:${PORT}/api/correo/verificar`);
-  console.log('--------------------------------------');
+  console.log(`Mi Tiendita backend activo en puerto ${PORT}`);
 });
