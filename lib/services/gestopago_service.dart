@@ -50,7 +50,7 @@ class GestoPagoService {
   // Seleccionar automáticamente la dirección del servidor.
   static String get _baseUrl {
     if (kIsWeb) {
-      return 'http://localhost:3000';
+      return 'https://mi-tiendita-svrw.onrender.com';
     }
 
     return 'http://10.0.2.2:3000';

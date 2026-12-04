@@ -31765,7 +31765,7 @@ aHW:function aHW(a){this.a=a},
 aHY:function aHY(){},
 aHZ:function aHZ(a){this.a=a},
 aHT:function aHT(){},
-b87(){return"http://localhost:3000"},
+b87(){return"https://mi-tiendita-svrw.onrender.com"},
 age(){var s=0,r=A.t(t.C6),q,p,o,n,m
 var $async$age=A.u(function(a,b){if(a===1)return A.p(b,r)
 for(;;)switch(s){case 0:s=3
@@ -33670,7 +33670,7 @@ if($.aRx!=null)A.h6("*** sqflite warning ***\n\nYou are changing sqflite default
 $.aRx=q
 return A.q(null,r)}})
 return A.r($async$aS8,r)},
-b96(){return"http://localhost:3000/api/enviar-correo"},
+b96(){return"https://mi-tiendita-svrw.onrender.com/api/enviar-correo"},
 EC(a,b,c,d){return A.b97(a,b,c,d)},
 b97(a,b,c,d){var s=0,r=A.t(t.y),q,p=2,o=[],n,m,l,k,j,i,h,g
 var $async$EC=A.u(function(e,f){if(e===1){o.push(f)
