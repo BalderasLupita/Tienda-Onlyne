@@ -47,11 +47,10 @@ class GestoPagoProducto {
 }
 
 class GestoPagoService {
-  // Render para Flutter Web.
-  // Servidor local para Android durante el desarrollo.
+  // Seleccionar automáticamente la dirección del servidor.
   static String get _baseUrl {
     if (kIsWeb) {
-      return 'https://mi-tiendita-svrw.onrender.com';
+      return 'http://localhost:3000';
     }
 
     return 'http://10.0.2.2:3000';
