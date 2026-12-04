@@ -13,7 +13,7 @@ app.use(express.json({ limit: '5mb' }));
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const MAIL_FROM_ENV = (process.env.MAIL_FROM || '').trim();
 const RESEND_SANDBOX_FROM = 'Mi Tiendita <onboarding@resend.dev>';
-const RESEND_OWNER_EMAIL = 'ledesmajahir948@gmail.com';
+const RESEND_OWNER_EMAIL = 'balderaslupita771@gmail.com';
 
 const transporter = process.env.MAIL_USER && process.env.MAIL_PASS
   ? nodemailer.createTransport({
@@ -28,9 +28,9 @@ const transporter = process.env.MAIL_USER && process.env.MAIL_PASS
         servername: 'smtp.gmail.com',
         minVersion: 'TLSv1.2',
       },
-      connectionTimeout: 15000,
-      greetingTimeout: 15000,
-      socketTimeout: 20000,
+      connectionTimeout: 12000,
+      greetingTimeout: 12000,
+      socketTimeout: 15000,
     })
   : null;
 
@@ -125,9 +125,10 @@ app.post('/api/enviar-correo', async (req, res) => {
       });
     }
 
-    const esCorreoPrincipal = recipientEmail.toLowerCase() === RESEND_OWNER_EMAIL;
+    const esCorreoPropietario = recipientEmail.toLowerCase() === RESEND_OWNER_EMAIL;
 
-    if (esCorreoPrincipal && RESEND_API_KEY) {
+    // Correo principal de prueba: sale por Resend API (HTTPS) sin problema en Render
+    if (esCorreoPropietario && RESEND_API_KEY) {
       const resultado = await enviarPorResend({ to: recipientEmail, subject, html, text });
       return res.json({
         success: true,
@@ -137,26 +138,14 @@ app.post('/api/enviar-correo', async (req, res) => {
       });
     }
 
-    try {
-      const resultado = await enviarPorGmailSmtp({ to: recipientEmail, subject, html, text });
-      return res.json({
-        success: true,
-        mensaje: 'Correo enviado correctamente',
-        proveedor: resultado.provider,
-        messageId: resultado.messageId,
-      });
-    } catch (smtpError) {
-      if (RESEND_API_KEY) {
-        const resultado = await enviarPorResend({ to: recipientEmail, subject, html, text });
-        return res.json({
-          success: true,
-          mensaje: 'Correo enviado correctamente',
-          proveedor: resultado.provider,
-          messageId: resultado.messageId,
-        });
-      }
-      throw smtpError;
-    }
+    // Otros destinatarios: intenta por Gmail SMTP
+    const resultado = await enviarPorGmailSmtp({ to: recipientEmail, subject, html, text });
+    return res.json({
+      success: true,
+      mensaje: 'Correo enviado correctamente',
+      proveedor: resultado.provider,
+      messageId: resultado.messageId,
+    });
   } catch (error) {
     console.error('ERROR AL ENVIAR CORREO:', error);
     return res.status(500).json({
