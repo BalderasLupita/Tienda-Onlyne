@@ -5,12 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class MailHelper {
-  // Dirección del servidor Node.js.
-  // En Flutter Web utiliza localhost.
-  // En el emulador Android utiliza 10.0.2.2.
+  // Servidor de Render para Flutter Web.
+  // Servidor local para Android durante el desarrollo.
   static String get _apiUrl {
     if (kIsWeb) {
-      return 'http://localhost:3000/api/enviar-correo';
+      return 'https://mi-tiendita-svrw.onrender.com/api/enviar-correo';
     }
 
     return 'http://10.0.2.2:3000/api/enviar-correo';

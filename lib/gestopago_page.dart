@@ -1,5 +1,41 @@
+
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'services/gestopago_service.dart';
+import 'package:flutter/services.dart';
+
+class CatalogoProducto {
+  final int idProducto;
+  final int idServicio;
+  final String servicio;
+  final String producto;
+  final double precio;
+  final bool hasDigitoVerificador;
+  final String legend;
+
+  CatalogoProducto({
+    required this.idProducto,
+    required this.idServicio,
+    required this.servicio,
+    required this.producto,
+    required this.precio,
+    required this.hasDigitoVerificador,
+    required this.legend,
+  });
+
+  factory CatalogoProducto.fromJson(Map<String, dynamic> json) {
+    return CatalogoProducto(
+      idProducto: int.tryParse('${json['idProducto']}') ?? 0,
+      idServicio: int.tryParse('${json['idServicio']}') ?? 0,
+      servicio: json['servicio']?.toString() ?? 'Otros servicios',
+      producto: json['producto']?.toString() ?? 'Producto sin nombre',
+      precio: double.tryParse('${json['precio']}') ?? 0.0,
+      hasDigitoVerificador:
+          json['hasDigitoVerificador'] == true,
+      legend: json['legend']?.toString() ?? '',
+    );
+  }
+}
 
 class GestoPagoPage extends StatefulWidget {
   const GestoPagoPage({super.key});
@@ -9,19 +45,44 @@ class GestoPagoPage extends StatefulWidget {
 }
 
 class _GestoPagoPageState extends State<GestoPagoPage> {
-  late Future<List<GestoPagoProducto>> _productosFuture;
-  final TextEditingController _busquedaController = TextEditingController();
+  late Future<List<CatalogoProducto>> _productosFuture;
+
+  final TextEditingController _busquedaController =
+      TextEditingController();
+
   String _busqueda = '';
 
   @override
   void initState() {
     super.initState();
-    _cargarProductos();
+    _productosFuture = _cargarProductosLocales();
   }
 
-  void _cargarProductos() {
+  // Carga el catálogo desde el JSON incluido en la aplicación.
+  Future<List<CatalogoProducto>> _cargarProductosLocales() async {
+    final contenido = await rootBundle.loadString(
+      'assets/catalogo_local_parcial.json',
+    );
+
+    final Map<String, dynamic> datos =
+        jsonDecode(contenido) as Map<String, dynamic>;
+
+    final snapshot = datos['snapshot'] as Map<String, dynamic>;
+
+    final lista = snapshot['products'] as List<dynamic>;
+
+    return lista
+        .map(
+          (producto) => CatalogoProducto.fromJson(
+            producto as Map<String, dynamic>,
+          ),
+        )
+        .toList();
+  }
+
+  void _actualizarCatalogo() {
     setState(() {
-      _productosFuture = GestoPagoService.getProductos();
+      _productosFuture = _cargarProductosLocales();
     });
   }
 
@@ -31,21 +92,15 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
     super.dispose();
   }
 
-  String _normalizar(String texto) => texto.trim().toLowerCase();
-
-  /// Construye la URL del logo del servicio utilizando el ID correspondiente.
-  /// (Asegúrate de cambiar `producto.idServicio` si tu modelo usa otro nombre para el ID de servicio).
-  String _urlLogo(GestoPagoProducto producto) {
-    return 'https://gestopago.portalventas.net/'
-        'sistema/images/gestopago/servicios/'
-        '${producto.idServicio}.png';
+  String _normalizar(String texto) {
+    return texto.trim().toLowerCase();
   }
 
-  /// Agrupa la lista de productos por el nombre del servicio o categoría.
-  Map<String, List<GestoPagoProducto>> _agruparPorServicio(
-    List<GestoPagoProducto> productos,
+  // Agrupa los productos por servicio.
+  Map<String, List<CatalogoProducto>> _agruparPorServicio(
+    List<CatalogoProducto> productos,
   ) {
-    final Map<String, List<GestoPagoProducto>> grupos = {};
+    final Map<String, List<CatalogoProducto>> grupos = {};
 
     for (final producto in productos) {
       final categoria = producto.servicio.trim().isEmpty
@@ -63,18 +118,17 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Recargas GestoPago'),
+        title: const Text('Recargas y servicios'),
         actions: [
           IconButton(
-            tooltip: 'Actualizar catálogo',
+            tooltip: 'Recargar catálogo local',
             icon: const Icon(Icons.refresh),
-            onPressed: _cargarProductos,
+            onPressed: _actualizarCatalogo,
           ),
         ],
       ),
       body: Column(
         children: [
-          // Barra de Búsqueda
           Padding(
             padding: const EdgeInsets.all(16),
             child: TextField(
@@ -89,7 +143,9 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
                         icon: const Icon(Icons.clear),
                         onPressed: () {
                           _busquedaController.clear();
-                          setState(() => _busqueda = '');
+                          setState(() {
+                            _busqueda = '';
+                          });
                         },
                       ),
                 border: OutlineInputBorder(
@@ -103,13 +159,13 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
               },
             ),
           ),
-          
-          // Contenido Principal con FutureBuilder
+
           Expanded(
-            child: FutureBuilder<List<GestoPagoProducto>>(
+            child: FutureBuilder<List<CatalogoProducto>>(
               future: _productosFuture,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
                   return const Center(
                     child: CircularProgressIndicator(),
                   );
@@ -122,10 +178,13 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.cloud_off, size: 48),
+                          const Icon(
+                            Icons.error_outline,
+                            size: 48,
+                          ),
                           const SizedBox(height: 12),
                           const Text(
-                            'No se pudo cargar el catálogo.',
+                            'No se pudo cargar el catálogo local.',
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 8),
@@ -135,7 +194,7 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
                           ),
                           const SizedBox(height: 16),
                           FilledButton.icon(
-                            onPressed: _cargarProductos,
+                            onPressed: _actualizarCatalogo,
                             icon: const Icon(Icons.refresh),
                             label: const Text('Intentar de nuevo'),
                           ),
@@ -147,11 +206,14 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
 
                 final productos = snapshot.data ?? [];
 
-                // Filtrar según el texto de búsqueda
                 final filtrados = productos.where((producto) {
-                  return _normalizar(producto.producto).contains(_busqueda) ||
-                      _normalizar(producto.servicio).contains(_busqueda) ||
-                      producto.idProducto.toString().contains(_busqueda);
+                  return _normalizar(producto.producto)
+                          .contains(_busqueda) ||
+                      _normalizar(producto.servicio)
+                          .contains(_busqueda) ||
+                      producto.idProducto
+                          .toString()
+                          .contains(_busqueda);
                 }).toList();
 
                 if (filtrados.isEmpty) {
@@ -176,14 +238,19 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
                         vertical: 8,
                       ),
                       child: Text(
-                        '${filtrados.length} servicios disponibles',
+                        '${filtrados.length} productos disponibles',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
+
                     for (final categoria in categorias) ...[
-                      // Título de la Categoría
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+                        padding: const EdgeInsets.fromLTRB(
+                          4,
+                          16,
+                          4,
+                          8,
+                        ),
                         child: Text(
                           categoria,
                           style: Theme.of(context)
@@ -194,38 +261,35 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
                               ),
                         ),
                       ),
-                      // Elementos de la Categoría
+
                       for (final producto in grupos[categoria]!)
                         Card(
                           margin: const EdgeInsets.only(bottom: 10),
                           child: ListTile(
                             contentPadding: const EdgeInsets.all(12),
-                            // Imagen del Servicio
-                            leading: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                width: 60,
-                                height: 60,
+
+                            leading: Container(
+                              width: 55,
+                              height: 55,
+                              decoration: BoxDecoration(
                                 color: Theme.of(context)
                                     .colorScheme
                                     .surfaceContainerHighest,
-                                padding: const EdgeInsets.all(4),
-                                child: Image.network(
-                                  _urlLogo(producto),
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.phone_android,
-                                    size: 36,
-                                  ),
-                                ),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.phone_android,
+                                size: 32,
                               ),
                             ),
+
                             title: Text(
                               producto.producto,
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
+
                             subtitle: Padding(
                               padding: const EdgeInsets.only(top: 5),
                               child: Text(
@@ -233,66 +297,76 @@ class _GestoPagoPageState extends State<GestoPagoPage> {
                                 'ID: ${producto.idProducto}',
                               ),
                             ),
+
                             isThreeLine: true,
+
                             trailing: Text(
                               '\$${producto.precio.toStringAsFixed(2)}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
+
                             onTap: () {
-                              // Diálogo Detallado al hacer clic (Estilo diseño de referencia)
                               showDialog<void>(
                                 context: context,
-                                builder: (dialogContext) => AlertDialog(
-                                  title: Text(producto.producto),
-                                  content: SingleChildScrollView(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Center(
-                                          child: Image.network(
-                                            _urlLogo(producto),
-                                            width: 100,
-                                            height: 100,
-                                            fit: BoxFit.contain,
-                                            errorBuilder: (_, __, ___) =>
-                                                const Icon(
+                                builder: (dialogContext) {
+                                  return AlertDialog(
+                                    title: Text(producto.producto),
+                                    content: SingleChildScrollView(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Center(
+                                            child: Icon(
                                               Icons.phone_android,
                                               size: 64,
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Text('Servicio: ${producto.servicio}'),
-                                        Text('ID: ${producto.idProducto}'),
-                                        Text(
-                                          'Precio: \$${producto.precio.toStringAsFixed(2)}',
-                                        ),
-                                        if (producto.legend.isNotEmpty) ...[
-                                          const SizedBox(height: 12),
-                                          const Text(
-                                            'Información del servicio:',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                            ),
+                                          const SizedBox(height: 16),
+                                          Text(
+                                            'Servicio: ${producto.servicio}',
                                           ),
-                                          const SizedBox(height: 4),
-                                          Text(producto.legend),
+                                          Text(
+                                            'ID del producto: ${producto.idProducto}',
+                                          ),
+                                          Text(
+                                            'ID del servicio: ${producto.idServicio}',
+                                          ),
+                                          Text(
+                                            'Precio: \$${producto.precio.toStringAsFixed(2)}',
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'Requiere dígito verificador: '
+                                            '${producto.hasDigitoVerificador ? "Sí" : "No"}',
+                                          ),
+                                          if (producto.legend.isNotEmpty) ...[
+                                            const SizedBox(height: 12),
+                                            const Text(
+                                              'Información del servicio:',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(producto.legend),
+                                          ],
                                         ],
-                                      ],
+                                      ),
                                     ),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(dialogContext),
-                                      child: const Text('Cerrar'),
-                                    ),
-                                  ],
-                                ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () {
+                                          Navigator.pop(dialogContext);
+                                        },
+                                        child: const Text('Cerrar'),
+                                      ),
+                                    ],
+                                  );
+                                },
                               );
                             },
                           ),
