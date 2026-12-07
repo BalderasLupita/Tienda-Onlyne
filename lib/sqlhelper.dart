@@ -16,7 +16,7 @@ class SQLHelper {
 
     _db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (database, version) async {
         await createTables(database);
       },

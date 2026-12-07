@@ -1,76 +1,56 @@
-
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:mailer/mailer.dart';
+import 'package:mailer/smtp_server.dart';
 
 class MailHelper {
-  // Dirección del servidor Node.js.
-  // En Flutter Web utiliza localhost.
-  // En el emulador Android utiliza 10.0.2.2.
-  static String get _apiUrl {
-    if (kIsWeb) {
-      return 'http://localhost:3000/api/enviar-correo';
-    }
+  // Correo emisor corregido (se removió la 'R' final)
+  static const String _username = 'ledesmajahir948@gmail.com';
 
-    return 'http://10.0.2.2:3000/api/enviar-correo';
-  }
+  // Pon aquí tu contraseña de aplicación de 16 caracteres de Google
+  static const String _password = String.fromEnvironment(
+    'GMAIL_APP_PASSWORD',
+    defaultValue: 'obby tlwg tlhd sigt', // <-- REEMPLAZA ESTO CON TUS 16 LETRAS DE GOOGLE
+  );
 
-  // Evitar que los nombres de productos rompan el HTML.
-  static String _escapeHtml(String value) {
-    return value
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
-  }
-
-  // Enviar correo a través del servidor Node.js.
   static Future<bool> sendEmail({
     required String recipientEmail,
     required String subject,
     String? bodyHtml,
     String? bodyText,
   }) async {
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_apiUrl),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'recipientEmail': recipientEmail,
-              'subject': subject,
-              'html': bodyHtml,
-              'text': bodyText,
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
-
-      final Map<String, dynamic> result =
-          jsonDecode(response.body) as Map<String, dynamic>;
-
-      if (response.statusCode == 200 &&
-          result['success'] == true) {
-        debugPrint('Correo enviado correctamente.');
-        return true;
-      }
-
-      debugPrint(
-        'Error del servidor: ${result['error'] ?? response.body}',
-      );
-
+    if (_username == 'TU_CORREO_GMAIL' ||
+        _password == 'REEMPLAZA_CON_TU_APP_PASSWORD' ||
+        _password == 'abcd efgh ijkl mnop') {
+      debugPrint('Configura tu correo Gmail y tu App Password.');
       return false;
+    }
+
+    // Usamos el helper de Gmail directo de la librería mailer
+    final smtpServer = gmail(_username, _password);
+
+    final message = Message()
+      ..from = const Address(_username, 'Mi Tiendita')
+      ..recipients.add(recipientEmail)
+      ..subject = subject;
+
+    if (bodyHtml != null && bodyHtml.isNotEmpty) {
+      message.html = bodyHtml;
+    }
+
+    if (bodyText != null && bodyText.isNotEmpty) {
+      message.text = bodyText;
+    }
+
+    try {
+      final sendReport = await send(message, smtpServer);
+      debugPrint('Correo enviado exitosamente: $sendReport');
+      return true;
     } catch (e) {
-      debugPrint('Error al conectar con el servidor de correo: $e');
+      debugPrint('Error al enviar correo: $e');
       return false;
     }
   }
 
-  // Resumen sencillo de compra.
   static Future<bool> sendOrderSummaryEmail({
     required String toEmail,
     required List<Map<String, dynamic>> cartItems,
@@ -89,7 +69,6 @@ class MailHelper {
     );
   }
 
-  // Resumen completo de compra.
   static Future<bool> sendPurchaseSummaryEmail(
     String recipientEmail,
     List<Map<String, dynamic>> items,
@@ -124,11 +103,10 @@ class MailHelper {
               .toDouble();
 
       final itemTotal = price * quantity;
-      final safeTitle = _escapeHtml(title);
 
       rows.write('''
         <tr>
-          <td style="padding:8px;border:1px solid #ddd;">$safeTitle</td>
+          <td style="padding:8px;border:1px solid #ddd;">$title</td>
           <td style="padding:8px;border:1px solid #ddd;text-align:center;">$quantity</td>
           <td style="padding:8px;border:1px solid #ddd;text-align:right;">\$${price.toStringAsFixed(2)} MXN</td>
           <td style="padding:8px;border:1px solid #ddd;text-align:right;">\$${itemTotal.toStringAsFixed(2)} MXN</td>
